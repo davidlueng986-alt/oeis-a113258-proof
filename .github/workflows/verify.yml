@@ -1,0 +1,51 @@
+name: Verify A113258 Proof and Lean Formalization
+
+on:
+  push:
+    branches: ["main", "prep/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  verify-c-certificate:
+    name: C Modular Certificate Verifier
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify compact certificate SHA-256
+        run: |
+          echo "8f637852547236f8944a9293fe636d1048ab15c34ecf8af3902e0cf841ec511d  certificates/certificates_l_le_4500.txt" | sha256sum -c -
+
+      - name: Expand certificate and verify SHA-256
+        run: |
+          grep -v '^#' certificates/certificates_l_le_4500.txt | tr ';' '\n' | python3 code/compact.py expand /dev/stdin > certs_4500.txt
+          echo "743f9cc292a1962ef0e28137f19ed5256f706ca3eccd42b68ba23658f98c8067  certs_4500.txt" | sha256sum -c -
+
+      - name: Compile and run verify_direct.c
+        run: |
+          gcc -O3 -Wall -Wextra -o verify_direct code/verify_direct.c
+          ./verify_direct 7 4500 7 certs_4500.txt | tee verify_output.log
+          grep -q "ells=607" verify_output.log
+          grep -q "verified_pairs=1264003" verify_output.log
+          grep -q "bad=0" verify_output.log
+
+  verify-lean:
+    name: Lean 4 Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch Mathlib cache and build Lean proof
+        working-directory: lean
+        run: |
+          lake exe cache get
+          lake build
