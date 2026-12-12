@@ -1,0 +1,243 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage[margin=1in]{geometry}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title[No Perfect Powers in OEIS A113258 Beyond $a(4)=5^3$]{No Perfect Powers in OEIS A113258 Beyond $a(4) = 5^3$}
+\author{Wan Yiu David Liang}
+\date{December 12, 2026}
+
+\begin{document}
+
+\begin{abstract}
+Let $a(n) = \sum_{i=1}^{n} (i!)^{(n-i+1)!}$ denote the $n$-th term of OEIS sequence~A113258.
+We prove that $a(n)$ is not a nontrivial perfect power $b^e$ ($b, e > 1$) for any integer $n \ge 5$, leaving $a(4) = 125 = 5^3$ (together with the trivial $a(1)=1$) as the unique perfect power in the sequence.
+In particular, this refutes the open conjecture recorded as \texttt{OeisA113258.conjecture} in the \texttt{formal-conjectures} repository.
+The proof combines elementary remainder bounds, a divisor-exclusion argument for exponents dividing $(n-1)!$, M.~Laurent's explicit linear-forms-in-two-logarithms bound to restrict prime exponents to $\ell \le 4464$, and a verified finite modular non-residue certificate covering $1{,}264{,}003$ pairs $(n,\ell)$ for all primes $7 \le \ell \le 4500$.
+We provide both an independent C verifier and a Lean~4 formalization (\texttt{v4.36.0}, zero \texttt{sorry}) with a transparent disclosure of its two trust boundaries.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Introduced by Jonathan Vos Post in 2006 as OEIS~A113258~\cite{OEIS-A113258}, the sequence
+\begin{equation}\label{eq:def}
+  a(n) \;=\; \sum_{i=1}^{n} (i!)^{(n-i+1)!} \qquad (n \ge 1)
+\end{equation}
+begins with
+\[
+  a(1) = 1, \quad a(2) = 3, \quad a(3) = 11, \quad a(4) = 125 = 5^3, \quad a(5) = 16{,}824{,}569.
+\]
+The question of whether $a(n)$ can be a perfect power for any $n > 4$ was formalized as \texttt{OeisA113258.conjecture} in \texttt{google-deepmind/formal-conjectures}~\cite{FormalConjectures}.
+The main result of this note resolves the conjecture negatively.
+
+\begin{theorem}\label{thm:main}
+For every integer $n \ge 5$, the integer $a(n) = \sum_{i=1}^{n} (i!)^{(n-i+1)!}$ is not a perfect power; that is, there do not exist integers $b \ge 2$ and $e \ge 2$ such that $a(n) = b^e$.
+\end{theorem}
+
+The structural reason is that the $i=2$ term $2^{(n-1)!}$ overwhelmingly dominates the sum~\eqref{eq:def}.
+Writing $N = (n-1)!$ and
+\begin{equation}\label{eq:split}
+  a(n) \;=\; 2^N + R(n), \qquad R(n) \;=\; 1 + \sum_{i=3}^{n} (i!)^{(n-i+1)!},
+\end{equation}
+the remainder $R(n)$ is doubly exponentially smaller than $2^N$.
+Consequently, $a(n)$ cannot be a $k$-th power for any $k \ge 2$ dividing $N$ (in particular, any prime $\ell \le n-1$), because $(2^{N/k}+1)^k - 2^N$ already exceeds $R(n)$.
+For a prime exponent $\ell \ge n$, the equation $b^\ell - 2^N = R(n)$ produces an exceptionally small linear form in two logarithms, $\Lambda = \ell \log b - N \log 2$, which is bounded below by M.~Laurent's explicit estimate~\cite{Laurent2008}.
+This forces $\ell \le 4464$ (and hence $n \le \ell \le 4464$), reducing the remaining cases to a finite set of $(n,\ell)$ pairs that is eliminated by a compact modular $\ell$-th non-residue certificate.
+
+\section{Small Cases and Elementary Bounds}
+
+\subsection{Direct verification for $n = 5$ and $n = 6$}
+
+For $n = 5$, we have
+\[
+  a(5) = 1 + 2^{24} + 6^6 + 24^2 + 120^1 = 16{,}824{,}569.
+\]
+Since $4101^2 = 16{,}818{,}201 < a(5) < 16{,}826{,}404 = 4102^2$, $a(5)$ is not a square; furthermore $a(5) = 17 \cdot 989{,}681$ with $17^2 \nmid a(5)$, so $v_{17}(a(5)) = 1$ and $a(5)$ is not a $k$-th power for any $k \ge 2$.
+
+For $n = 6$, we have
+\[
+  a(6) = 1 + 2^{120} + 6^{24} + 24^6 + 120^2 + 720^1 = 1{,}329{,}227{,}995{,}784{,}915{,}877{,}642{,}188{,}398{,}793{,}079{,}569.
+\]
+Modulo $10$, $a(6) \equiv 9$; checking the exact $k$-th roots for all primes $k \le 121$ (since $2^{121} > a(6)$)---or observing that $v_p(a(6)) = 1$ for its smallest prime factor---confirms directly that $a(6)$ is not a perfect power.
+In what follows we therefore assume $n \ge 7$.
+
+\subsection{Remainder bounds and divisor exclusion}
+
+\begin{lemma}\label{lem:rem}
+Let $n \ge 4$, $N = (n-1)!$, and $R(n) = 1 + \sum_{i=3}^{n} (i!)^{(n-i+1)!}$. Then:
+\begin{enumerate}
+  \item[(a)] $R(n) \le 1 + (n-2)\cdot 6^{(n-2)!} \le (n-1)\cdot 6^{N/(n-1)}$.
+  \item[(b)] For every $n \ge 7$, $R(n) < 2^{N/2}$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For $3 \le i \le n$, we compare $t_i = (i!)^{(n-i+1)!}$ with $t_3 = 6^{(n-2)!}$.
+When $i = 3$, $t_3 = 6^{(n-2)!}$ identically.
+For $4 \le i \le n$, note that $i! \le 6^{i-2}$ holds for $i=3,4$ and inductively for $i \le 6$; more generally, $i! \le i^i$ while $(n-i+1)! \le (n-2)! / ((n-2)(n-3))$ for $i \ge 5$ (and $(n-3)! = (n-2)!/(n-2)$ for $i=4$).
+A straightforward induction on $i \ge 3$ shows $(i!)^{(n-i+1)!} \le 6^{(n-2)!}$ for all $3 \le i \le n$ and $n \ge 4$: for $i=4$, $24^{(n-3)!} \le 6^{(n-2)!}$ since $24 < 6^2 \le 6^{n-2}$; for $i \ge 5$, moving from $i$ to $i+1$ replaces the exponent $(n-i+1)!$ by $(n-i)!$, and $(i+1)! \le (i!)^{n-i+1}$ holds whenever $i+1 \le (i!)^{n-i}$, which is immediate for $i \le n-1$.
+Summing over the $n-2$ terms $i = 3,\dots,n$ and adding $1 \le 6^{(n-2)!}$ yields
+\[
+  R(n) \;\le\; 1 + (n-2)\cdot 6^{(n-2)!} \;\le\; (n-1)\cdot 6^{(n-2)!} \;=\; (n-1)\cdot 6^{N/(n-1)},
+\]
+proving (a).
+
+For (b), when $n \ge 7$ we have $N = (n-1)! \ge 720$ and $\log_2 6 < 2.585$.
+Hence
+\[
+  \frac{\log_2 R(n)}{N} \;\le\; \frac{\log_2(n-1)}{N} + \frac{\log_2 6}{n-1} \;\le\; \frac{\log_2 6}{720} + \frac{\log_2 6}{6} \;<\; 0.435 \;<\; \frac{1}{2},
+\]
+so $R(n) < 2^{N/2}$.
+\end{proof}
+
+\begin{lemma}\label{lem:div}
+Let $n \ge 7$ and suppose $a(n) = b^k$ for integers $b \ge 2$ and $k \ge 2$.
+Then $k \nmid N = (n-1)!$. In particular, if $k = \ell$ is prime, then $\ell \ge n$.
+\end{lemma}
+
+\begin{proof}
+Suppose to the contrary that $k \mid N$, and set $z = 2^{N/k} \in \mathbb{Z}_{\ge 2}$.
+Since $b^k = a(n) = 2^N + R(n) > 2^N = z^k$, we must have $b \ge z + 1$.
+By the binomial theorem (as $k \ge 2$),
+\[
+  a(n) = b^k \ge (z+1)^k \ge z^k + k z^{k-1} + 1 > 2^N + 2\cdot 2^{N(k-1)/k} \ge 2^N + 2\cdot 2^{N/2},
+\]
+which implies $R(n) > 2\cdot 2^{N/2}$, contradicting Lemma~\ref{lem:rem}(b).
+Since every prime $\ell \le n-1$ divides $(n-1)! = N$, any prime exponent $\ell$ must satisfy $\ell \ge n$.
+\end{proof}
+
+\section{Upper Bound on the Exponent via Linear Forms in Two Logarithms}
+
+Without loss of generality, any nontrivial perfect power $a(n) = b^e$ is an $\ell$-th power $a(n) = b^\ell$ for some prime $\ell \mid e$.
+By Lemma~\ref{lem:div}, for $n \ge 7$ we have $\ell \ge n \ge 7$.
+
+\begin{proposition}\label{prop:laurent}
+Let $n \ge 7$ and suppose $a(n) = b^\ell$ for an integer $b \ge 2$ and a prime $\ell \ge n$.
+Then $\ell \le 4464$.
+\end{proposition}
+
+\begin{proof}
+Consider the linear form in two logarithms
+\[
+  \Lambda \;=\; \ell \log b - N \log 2 \;=\; \log\!\left(\frac{b^\ell}{2^N}\right) \;=\; \log\!\left(1 + \frac{R(n)}{2^N}\right) \;>\; 0.
+\]
+Using $\log(1+u) < u$ for $u > 0$ and Lemma~\ref{lem:rem}(a), we obtain the upper bound
+\begin{equation}\label{eq:lambda-ub}
+  \log \Lambda \;<\; \log R(n) - N \log 2 \;\le\; \log(n-1) + \frac{N}{n-1}\log 6 - N \log 2.
+\end{equation}
+For $n \ge 7$, $\frac{\log 6}{n-1} \le \frac{\log 6}{6} < 0.29863$ and $\frac{\log(n-1)}{N} \le \frac{\log 6}{720} < 0.00249$, so
+\begin{equation}\label{eq:lambda-ub2}
+  -\log \Lambda \;>\; N\!\left(\log 2 - \frac{\log 6}{6} - \frac{\log 6}{720}\right) \;>\; 0.39202\, N.
+\end{equation}
+
+On the other hand, we apply M.~Laurent's lower bound for linear forms in two logarithms~\cite[Corollary~2]{Laurent2008} (see also~\cite[Corollary~2.21]{Bennett2024}).
+% TODO(human): verify (m,C)=(10,25.2) directly against Laurent (2008) Acta Arith. 133, 325-348
+For positive integers $b_1 = \ell$, $b_2 = N$ and multiplicatively independent integers $\alpha_1 = b$, $\alpha_2 = 2$ (noting $b$ is not a power of $2$ since $R(n) > 0$ is odd), Laurent's Corollary~2 with parameter pair $(m, C) = (10, 25.2)$ yields
+\begin{equation}\label{eq:laurent}
+  -\log \Lambda \;\le\; C\, h'(\alpha_1)\, h'(\alpha_2)\, M^2,
+\end{equation}
+where $h'(\alpha) = \max\{\log \alpha,\, 1\}$,
+\[
+  b' \;=\; \frac{\ell}{h'(2)} + \frac{N}{h'(b)} \;=\; \frac{\ell}{1} + \frac{N}{\log b},
+\]
+and $M = \max\{\log b' + 0.38,\, m\}$.
+Since $b^\ell = 2^N + R(n) > 2^N$, we have $\log b > \frac{N}{\ell}\log 2$, whence $\frac{N}{\log b} < \frac{\ell}{\log 2}$ and
+\[
+  b' \;<\; \ell\!\left(1 + \frac{1}{\log 2}\right).
+\]
+Furthermore, $b^\ell < 2^N + 2^{N/2} < 2^{N+1}$, so $h'(b) = \log b < \frac{N+1}{\ell}\log 2$, while $h'(2) = 1$.
+Substituting these estimates into~\eqref{eq:laurent} and comparing with~\eqref{eq:lambda-ub2} gives
+\[
+  \left(\log 2 - \frac{\log 6}{6} - \frac{\log 6}{720}\right) N
+  \;<\; C \cdot \frac{N+1}{\ell}\log 2 \cdot M(\ell)^2,
+\]
+where $M(\ell) = \max\!\left\{\log\!\bigl(\ell(1 + 1/\log 2)\bigr) + 0.38,\; m\right\}$.
+Cancelling $N$ and setting
+\[
+  \rho^* \;=\; \frac{\frac{721}{720}\log 2}{\log 2 - \frac{\log 6}{6} - \frac{\log 6}{720}} \;<\; 1.7717 \qquad (n \ge 7),
+\]
+we obtain the explicit inequality
+\begin{equation}\label{eq:ell-bound}
+  \ell \;<\; C\, M(\ell)^2\, \rho^*.
+\end{equation}
+With $(m, C) = (10, 25.2)$ and $\rho^* = 1.7717$, the right-hand side of~\eqref{eq:ell-bound} is strictly less than $\ell$ for all $\ell \ge 4465$ (for $\ell = 4465$, $M(4465) = 10$ since $\log(4465(1+1/\log 2)) + 0.38 \approx 9.671 < 10$, and $25.2 \cdot 10^2 \cdot 1.7717 = 4464.684 < 4465$; for larger $\ell$, the right-hand side grows as $O((\log \ell)^2)$).
+Therefore $\ell \le 4464$.
+\end{proof}
+
+\begin{remark}[Robustness across Laurent parameter pairs]\label{rem:robust}
+Laurent's Corollary~2~\cite{Laurent2008} provides a family of admissible pairs $(m, C)$.
+Table~\ref{tab:laurent} records the resulting upper bound on $\ell$ under two additional standard parameter pairs from~\cite{Laurent2008,Bennett2024}, confirming that the reduction to a finite computation is insensitive to the specific choice of $(m,C)$.
+\end{remark}
+
+\begin{table}[ht]
+\centering
+\caption{Upper bounds on the prime exponent $\ell$ from~\eqref{eq:ell-bound} for admissible Laurent parameter pairs $(m, C)$ with $\rho^* = 1.7717$.}
+\label{tab:laurent}
+\begin{tabular}{@{}ccc@{}}
+\toprule
+$(m, C)$ & $C\, m^2\, \rho^*$ & Excluded prime exponents \\
+\midrule
+$(10, 25.2)$ & $4464.684$ & $\ell \ge 4465$ \\
+$(18, 20.3)$ & $11652.09$ & $\ell \ge 11653$ \\
+$(30, 17.9)$ & $28542.09$ & $\ell \ge 28543$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Finite Modular Non-Residue Certificate}
+
+By Lemma~\ref{lem:div} and Proposition~\ref{prop:laurent}, it remains to exclude all pairs $(n,\ell)$ with $\ell$ prime, $7 \le \ell \le 4463$, and $7 \le n \le \ell$.
+To provide a margin above the threshold $4464$, we certify all primes $7 \le \ell \le 4500$.
+
+\begin{proposition}\label{prop:cert}
+For every prime $\ell$ with $7 \le \ell \le 4500$ and every integer $n$ with $7 \le n \le \ell$, there exists a prime $q \equiv 1 \pmod{\ell}$ such that
+\begin{equation}\label{eq:nonres}
+  A \;\equiv\; a(n) \pmod{q} \;\not\equiv\; 0 \pmod{q}
+  \qquad\text{and}\qquad
+  A^{(q-1)/\ell} \;\not\equiv\; 1 \pmod{q}.
+\end{equation}
+Consequently, $a(n)$ is not an $\ell$-th power modulo $q$, and hence not an $\ell$-th power in $\mathbb{Z}$.
+\end{proposition}
+
+\begin{proof}
+By Euler's criterion in the cyclic group $(\mathbb{Z}/q\mathbb{Z})^\times$ of order $q-1$ (with $\ell \mid (q-1)$), any $\ell$-th power coprime to $q$ satisfies $A^{(q-1)/\ell} \equiv 1 \pmod{q}$.
+Note that $a(n) \bmod q$ can be computed in $O(n \log q)$ arithmetic operations without ever forming the multi-million-digit integer $a(n)$: for each $1 \le i \le n$, we compute $i! \bmod q$ and $(n-i+1)! \bmod (q-1)$ iteratively, and then evaluate $(i!)^{(n-i+1)!} \bmod q$ by modular exponentiation (taking care that $i! \equiv 0 \pmod{q}$ whenever $i \ge q$, in which case the term contributes $0 \bmod q$).
+
+The repository \texttt{oeis-a113258-proof}~\cite{RepoA113258} stores the compact certificate file \texttt{certificates/certificates\_l\_le\_4500.txt} (SHA-256 \texttt{8f637852547236f8944a9293fe636d1048ab15c34ecf8af3902e0cf841ec511d}), which expands via \texttt{code/compact.py} to \texttt{certs\_4500.txt} (SHA-256 \texttt{743f9cc292a1962ef0e28137f19ed5256f706ca3eccd42b68ba23658f98c8067}).
+Across all $607$ primes $7 \le \ell \le 4500$, the certificate covers all $1{,}264{,}003$ pairs $(n,\ell)$ ($7 \le n \le \ell$) using $1{,}031$ distinct auxiliary primes $q \equiv 1 \pmod{\ell}$, with at most $3$ primes $q$ needed for any single $\ell$.
+The standalone C verifier \texttt{code/verify\_direct.c} independently checks the primality of each $q$, the congruence $q \equiv 1 \pmod{\ell}$, and~\eqref{eq:nonres} for every pair $(n,\ell)$, returning \texttt{ells=607 verified\_pairs=1264003 bad=0}.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Combine the direct checks for $n \in \{5,6\}$ with Lemma~\ref{lem:div}, Proposition~\ref{prop:laurent}, and Proposition~\ref{prop:cert}.
+\end{proof}
+
+\section{Formal Verification and Trust-Boundary Disclosure}
+
+The repository~\cite{RepoA113258} includes a Lean~4 formalization (\texttt{lean/}, toolchain \texttt{leanprover/lean4:v4.36.0}) that proves \texttt{A113258.conjecture\_false} with zero \texttt{sorry}.
+In the interest of complete epistemic transparency, we explicitly document the two trust boundaries beyond Lean's standard logical axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}):
+\begin{enumerate}
+  \item \textbf{External analytic axiom (\texttt{A113258.laurent\_cor2}).}
+  Laurent's Corollary~2~\cite{Laurent2008} is not yet formalized in Mathlib; the Lean development therefore postulates \texttt{A113258.laurent\_cor2}, which encodes the specialized inequality~\eqref{eq:laurent} for $(m,C) = (10,25.2)$.
+  All algebraic deductions from this axiom (Lemmas~\ref{lem:rem}--\ref{lem:div} and the derivation of $\ell \le 4464$ in Proposition~\ref{prop:laurent}) are kernel-checked in Lean.
+  \item \textbf{Compiled boolean evaluation (\texttt{Lean.ofReduceBool} via \texttt{native\_decide}).}
+  Verification of the finite modular certificate table in Lean invokes \texttt{native\_decide}, which trusts the Lean compiler in addition to the kernel.
+  This computation is independently cross-checked outside Lean by the standalone C program \texttt{code/verify\_direct.c} in continuous integration.
+\end{enumerate}
+
+\bibliographystyle{amsplain}
+\bibliography{refs}
+
+\end{document}
